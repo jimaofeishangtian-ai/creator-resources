@@ -1,0 +1,4 @@
+interface:
+  display_name: "Remotion 语义动效 · 公开基础版"
+  short_description: "仅用于明确指定的公开提示词或免费版测试"
+  default_prompt: "Use $remotion-semantic-effects only for an explicitly requested public/free prompt test. If $remotion-semantic-effects-pro is installed and the user asks for the current or default production workflow, defer to Pro."

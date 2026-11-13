@@ -1,0 +1,4 @@
+interface:
+  display_name: "四人决策圆桌"
+  short_description: "用芒格、马斯克、纳瓦尔、德鲁克的视角独立分析、交叉质询并整合决策"
+  default_prompt: "请用 $life-decision-roundtable 分析我的具体困境，先让四席各自判断，再交叉质询，最后由主持人综合。"
