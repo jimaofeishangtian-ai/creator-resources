@@ -12,6 +12,7 @@ from PIL import Image, ImageDraw
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from collection_store import Collection, read_data
+from build_museum import cover_cities, geo
 
 
 def fingerprints(source):
@@ -20,6 +21,12 @@ def fingerprints(source):
 
 
 def test(root):
+    ranked = [dict(uid=str(i), rel_path=name, _score=90-i)
+              for i, name in enumerate(["杭州 1.jpg", "杭州 2.jpg", "北京 1.jpg"])]
+    assert cover_cities(ranked, ranked[:2], set(), {}, 2) == [ranked[0], ranked[2]]
+    assert cover_cities(ranked, ranked[:2], {"0","1"}, {}, 2) == ranked[:2]
+    assert geo.nearest_city(0, 0) is None
+    assert geo.nearest_city(39.904, 116.407)["id"] == "beijing"
     source = root / "测试 相册"
     source.mkdir()
     out = root / "展馆"

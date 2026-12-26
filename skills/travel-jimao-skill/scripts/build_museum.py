@@ -195,6 +195,58 @@ def load_json_opt(path: Optional[str]) -> Dict:
     return {}
 
 
+def photo_city(row, place_map, lat, lng):
+    uid, rel_path = row["uid"], row.get("rel_path", "")
+    # 自动定城优先级：place_map.json > EXIF GPS 离线反查 > 文件夹/文件名地名匹配 > 默认行旅站
+    cinfo = None
+    pm = place_map.get(uid) or place_map.get(rel_path) or place_map.get(os.path.dirname(rel_path))
+    if isinstance(pm, dict) and pm.get("name") and pm.get("lat") is not None and pm.get("lng") is not None:
+        iso = str(pm.get("country") or "CN").upper()
+        cinfo = {
+            "id": pm.get("id") or re.sub(r"[^a-z0-9]+", "_", str(pm.get("en") or uid).lower()).strip("_") or f"city_{uid}",
+            "name": pm["name"],
+            "en": pm.get("en") or pm["name"].upper(),
+            "country": iso,
+            "intl": iso != "CN",
+            "lat": float(pm["lat"]),
+            "lng": float(pm["lng"]),
+        }
+    elif isinstance(pm, str):
+        cinfo = geo.match_place_from_text(pm)
+
+    if not cinfo and lat is not None and lng is not None:
+        cinfo = geo.nearest_city(lat, lng)
+    if not cinfo:
+        cinfo = geo.match_place_from_text(rel_path)
+    return cinfo
+
+
+def cover_cities(candidates, selected, pinned, place_map, limit):
+    """Reserve one slot per recognized city, after explicit user choices."""
+    if len(candidates) <= len(selected):
+        return selected
+    ranked = sorted(candidates, key=lambda row: row["_score"], reverse=True)
+    keep = {row["uid"]: row for row in ranked if row["uid"] in pinned}
+    seen = set()
+    for row in [*keep.values(), *ranked]:
+        if len(keep) >= limit:
+            break
+        lat, lng = row.get("lat"), row.get("lng")
+        try:
+            lat, lng = float(lat), float(lng)
+        except (ValueError, TypeError):
+            lat = lng = None
+        city = photo_city(row, place_map, lat, lng)
+        if city and city["id"] not in seen:
+            keep[row["uid"]] = row
+            seen.add(city["id"])
+    for row in selected:
+        if len(keep) >= limit:
+            break
+        keep[row["uid"]] = row
+    return sorted(keep.values(), key=lambda r: (r["uid"] not in pinned, -r["_score"]))
+
+
 def copy_template(museum_dir: str):
     tpl_dir = os.path.join(REPO_DIR, "template")
     if not os.path.isdir(tpl_dir):
@@ -322,6 +374,12 @@ def build_museum(
     s_photos.sort(key=lambda r: exhibit_ov.get(r['uid']) is not True)
     selected_photos = s_photos[:max(max_exhibit_photos,sum(v is True for v in exhibit_ov.values()))]
 
+    pinned = {r["uid"] for r in all_hero_photos
+              if exhibit_ov.get(r["uid"]) is True or dec_overrides.get(r["uid"], {}).get("include") is True
+              or tier_ov.get(r["uid"]) == "S" or dec_overrides.get(r["uid"], {}).get("tier") == "S"}
+    selected_photos = cover_cities(all_hero_photos, selected_photos, pinned, place_map,
+                                   max(max_exhibit_photos, len(pinned)))
+
     if not selected_photos:
         raise ValueError("没有可展出的照片。请至少选择一张可读取的照片。")
     copy_template(museum_dir)
@@ -351,27 +409,7 @@ def build_museum(
         except Exception:
             continue
 
-        # 自动定城优先级：place_map.json > EXIF GPS 离线反查 > 文件夹/文件名地名匹配 > 默认行旅站
-        cinfo = None
-        pm = place_map.get(uid) or place_map.get(rel_path) or place_map.get(os.path.dirname(rel_path))
-        if isinstance(pm, dict) and pm.get("name") and pm.get("lat") is not None and pm.get("lng") is not None:
-            iso = str(pm.get("country") or "CN").upper()
-            cinfo = {
-                "id": pm.get("id") or re.sub(r"[^a-z0-9]+", "_", str(pm.get("en") or uid).lower()).strip("_") or f"city_{idx}",
-                "name": pm["name"],
-                "en": pm.get("en") or pm["name"].upper(),
-                "country": iso,
-                "intl": iso != "CN",
-                "lat": float(pm["lat"]),
-                "lng": float(pm["lng"]),
-            }
-        elif isinstance(pm, str):
-            cinfo = geo.match_place_from_text(pm)
-
-        if not cinfo and gcol["lat"] is not None and gcol["lng"] is not None:
-            cinfo = geo.nearest_city(gcol["lat"], gcol["lng"])
-        if not cinfo:
-            cinfo = geo.match_place_from_text(rel_path)
+        cinfo = photo_city(r, place_map, gcol["lat"], gcol["lng"])
         if not cinfo:
             cinfo = {"id": "journey", "name": "旅途记忆", "en": "JOURNEY", "country": "", "intl": False, "lat": 0, "lng": 0}
 

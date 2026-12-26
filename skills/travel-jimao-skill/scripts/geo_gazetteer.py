@@ -152,7 +152,7 @@ def haversine_km(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     return 2 * r * math.asin(min(1.0, math.sqrt(h)))
 
 
-def nearest_city(lat: float, lng: float, max_km: float = 420.0) -> Optional[Dict]:
+def nearest_city(lat: float, lng: float, max_km: float = 40.0) -> Optional[Dict]:
     best = None
     best_d = float("inf")
     for cid, cn, en, iso, clat, clng, _ in CITIES:
@@ -165,18 +165,7 @@ def nearest_city(lat: float, lng: float, max_km: float = 420.0) -> Optional[Dict
             }
     if best and best_d <= max_km:
         return best
-    # 超过 420 km 的极偏远 GPS 点（如公海/小岛/无人区）：保留真实 GPS 坐标，国家归入最近已知点
-    if best:
-        return {
-            "id": f"geo_{round(lat,1)}_{round(lng,1)}".replace("-", "m").replace(".", "_"),
-            "name": best["name"],
-            "en": best["en"],
-            "country": best["country"],
-            "intl": best["intl"],
-            "lat": round(lat, 3),
-            "lng": round(lng, 3),
-            "dist_km": round(best_d, 1),
-        }
+    # Keep remote locations unknown instead of borrowing a distant city name.
     return None
 
 
